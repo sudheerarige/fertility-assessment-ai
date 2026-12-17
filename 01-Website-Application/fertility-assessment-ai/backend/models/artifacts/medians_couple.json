@@ -1,0 +1,18 @@
+{
+  "age": 31.9917,
+  "bmi": 24.9073,
+  "duration_infertility_years": 1.7306,
+  "amh_level": 2.5065,
+  "fsh_level": 6.8057,
+  "lh_level": 5.9234,
+  "estradiol_level": 48.7242,
+  "follicle_count": 11.7816,
+  "sperm_count": 43.588,
+  "sperm_motility": 45.2437,
+  "gender_factor": 2.0,
+  "smoking_status": 1.0,
+  "pcos": 0.0,
+  "endometriosis": 0.0,
+  "diabetes": 0.0,
+  "previous_ivf": 0.0
+}

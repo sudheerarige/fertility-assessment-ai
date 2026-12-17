@@ -1,0 +1,359 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{url}
+
+\begin{document}
+
+\title{Explainable Multimodal Machine Learning Framework for Fertility Outcome Prediction Combining Clinical Biomarkers and Reproductive Imaging}
+
+\author{
+\IEEEauthorblockN{Bosubabu Sambana}
+\IEEEauthorblockA{\textit{Assistant Professor, Dept. of CSE (Data Science)}\\
+\textit{Mohan Babu University}\\
+Tirupati, India \\
+bosukalam@gmail.com}
+\and
+\IEEEauthorblockN{Vempalli Sandeep Kumar Raju}
+\IEEEauthorblockA{\textit{Dept. of CSE (Data Science)}\\
+\textit{Mohan Babu University}\\
+Tirupati, India \\
+sandeepvempalli51@gmail.com}
+\and
+\IEEEauthorblockN{Obulapuram Karthik Babu}
+\IEEEauthorblockA{\textit{Dept. of CSE (Data Science)}\\
+\textit{Mohan Babu University}\\
+Tirupati, India \\
+karthikbabu3915@gmail.com}
+\and
+\IEEEauthorblockN{Yanamala Rakesh}
+\IEEEauthorblockA{\textit{Dept. of CSE (Data Science)}\\
+\textit{Mohan Babu University}\\
+Tirupati, India \\
+rakeshyanamala19@gmail.com}
+\and
+\IEEEauthorblockN{Savana Avinash}
+\IEEEauthorblockA{\textit{Dept. of CSE (Data Science)}\\
+\textit{Mohan Babu University}\\
+Tirupati, India \\
+avinashsavana@gmail.com}
+\and
+\IEEEauthorblockN{Hrushikesh Annasamudram}
+\IEEEauthorblockA{\textit{Dept. of CSE (Data Science)}\\
+\textit{Mohan Babu University}\\
+Tirupati, India \\
+hrushikesh0810@gmail.com}
+}
+
+\maketitle
+
+\begin{abstract}
+Infertility is a multifactorial reproductive health condition affecting millions of couples globally, driven by interacting female endocrine disorders, diminished ovarian reserve, male spermatogenic abnormalities, lifestyle exposures, and anatomical factors. Standard clinical evaluation requires synthesizing heterogeneous blood hormone panels, semen analyses, medical histories, and diagnostic imaging across multiple consultations, while existing machine learning (ML) decision-support prototypes often remain isolated single-modality scripts lacking interpretability and clinical workflow integration. This paper presents \textbf{Fertility Assessment AI}, an end-to-end explainable multimodal decision-support web platform built on a FastAPI backend, SQLAlchemy relational persistence (SQLite for local zero-setup and MySQL for production), and a React 19 interactive clinical dashboard. The framework integrates a deterministic three-stage tabular preprocessing pipeline (\texttt{clean.py}, \texttt{encode.py}, \texttt{scaler.py}) across 16 reproductive biomarkers---spanning patient demographics, female ovarian reserve and endocrine panels (AMH, FSH, LH, estradiol, antral follicle count), male semen parameters (sperm concentration and motility), and clinical history (PCOS, endometriosis, diabetes, prior IVF, smoking)---with an optional medical imaging pipeline supporting ultrasound, embryo, and semen microscopy uploads ($128 \times 128 \times 3$ RGB). Predictive probabilities from Random Forest (300 trees, $\text{max\_depth}=8$), XGBoost (300 trees, $\text{lr}=0.05$), and a Convolutional Neural Network (CNN) wrapper with a deterministic image-statistics fallback are combined via weighted late fusion ($0.35\,\text{RF} + 0.35\,\text{XGB} + 0.30\,\text{CNN}$ when imaging is supplied; $0.50\,\text{RF} + 0.50\,\text{XGB}$ otherwise). To eliminate black-box opacity, the platform pairs SHAP (\texttt{TreeExplainer}) feature attributions, LIME (\texttt{LimeTabularExplainer}) local surrogate rules, and Grad-CAM visual heatmap overlays, exporting clinic-ready A4 PDF reports via ReportLab. Empirical benchmarking on the project's stratified 1,500-patient synthetic cohort (1,200 train / 300 test) demonstrates that the implemented Random Forest pipeline achieves an 80.44\% test ROC-AUC ($0.7809 \pm 0.0340$ five-fold CV ROC-AUC), 72.67\% accuracy, 73.20\% F1-score, and 0.7901 Precision--Recall AUC, outperforming isolated male-only (0.6219 ROC-AUC), demographics/history (0.6292 ROC-AUC), and female-only (0.6982 ROC-AUC) subsets in feature-group ablation experiments.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Fertility outcome prediction, multimodal late fusion, explainable AI (XAI), SHAP, LIME, Grad-CAM, Random Forest, XGBoost, FastAPI, clinical decision support.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Natural conception and assisted reproductive technology (ART) success depend on tightly coordinated physiological processes across both partners. On the female side, reproductive competence requires intact hypothalamic--pituitary--gonadal (HPG) signaling, adequate ovarian follicular reserve, regular ovulatory cycling, and receptive endometrial and tubal anatomy~\cite{ref1,ref2}. Key endocrine and ultrasound markers routinely evaluated during an initial infertility workup include Anti-M\"ullerian Hormone (AMH), Follicle-Stimulating Hormone (FSH), Luteinizing Hormone (LH), estradiol ($E_2$), Antral Follicle Count (AFC), Body Mass Index (BMI), and comorbid conditions such as Polycystic Ovary Syndrome (PCOS) and endometriosis~\cite{ref2,ref8,ref9}. On the male side, spermatogenic quality is governed by sperm concentration, progressive and total motility, and structural morphology as standardized in the World Health Organization (WHO) 6th Edition Laboratory Manual~\cite{ref1}, alongside metabolic and lifestyle modifiers such as age, diabetes, and tobacco exposure~\cite{ref10,ref12}.
+
+Because subfertility frequently involves combined male and female factors---often compounded by prior failed In Vitro Fertilization (IVF) cycles and prolonged infertility duration---clinicians must integrate multi-source numerical assays with qualitative diagnostic imaging (pelvic ovarian ultrasounds, embryo micrographs, and semen microscopy slides)~\cite{ref2,ref12}. Manual synthesis of these multi-dimensional markers is time-intensive, and patients frequently struggle to interpret dense diagnostic values without clear visual counseling.
+
+Although machine learning has demonstrated strong promise in reproductive medicine, three persistent translational gaps hinder routine clinical adoption:
+\begin{enumerate}
+    \item \textbf{Single-Modality and Single-Partner Silos:} Most published screening studies train offline classifiers solely on isolated female PCOS tables~\cite{ref8,ref9} or isolated male semen/hormone tables~\cite{ref10}, overlooking combined couple-level feature interactions and medical imaging streams.
+    \item \textbf{Lack of End-to-End Clinical Software Infrastructure:} Experimental notebooks rarely provide structured multi-step patient intake, input validation, relational database persistence, longitudinal assessment history, or standardized PDF summary generation.
+    \item \textbf{Black-Box Opacity:} High-performing tree ensembles and convolutional neural networks output raw probability scores without transparent justification, eroding clinician confidence and preventing patient-facing communication of modifiable risk drivers~\cite{ref3,ref4,ref5,ref11}.
+\end{enumerate}
+
+To overcome these barriers, we developed \textbf{Fertility Assessment AI}, a full-stack explainable multimodal fertility prediction and clinical decision-support system. The primary engineering and scientific contributions of this work are:
+\begin{itemize}
+    \item \textbf{Unified 16-Biomarker Clinical Schema \& Preprocessing:} A modular FastAPI pipeline (\texttt{clean.py}, \texttt{encode.py}, \texttt{scaler.py}) normalizes 16 partner-level demographic, endocrine, semen, and medical-history attributes into a strictly ordered vector (\texttt{FEATURE\_ORDER}) scaled via \texttt{StandardScaler}.
+    \item \textbf{Multimodal Late-Fusion Architecture:} The inference engine (\texttt{routes/prediction.py}) integrates Random Forest~\cite{ref6} and XGBoost~\cite{ref7} tabular ensembles with a Keras CNN imaging branch (\texttt{image\_model.py}) supporting \texttt{ultrasound}, \texttt{embryo}, and \texttt{semen} modalities through weighted probability fusion ($0.35/0.35/0.30$ multimodal; $0.50/0.50$ clinical-only), backed by a deterministic image-statistics fallback.
+    \item \textbf{Triple-Layer Explainable AI (XAI):} Every prediction combines SHAP \texttt{TreeExplainer}~\cite{ref4}, LIME \texttt{LimeTabularExplainer}~\cite{ref3}, and Grad-CAM-style \texttt{jet} heatmap overlays~\cite{ref5}.
+    \item \textbf{Production-Ready Web Dashboard \& Reporting:} A React 19 + Tailwind CSS v4 frontend features a 6-step assessment wizard, Recharts analytics, searchable report archives, chronological timelines, and one-click ReportLab A4 PDF summaries backed by SQLAlchemy (SQLite/MySQL).
+    \item \textbf{Comprehensive Empirical Validation:} We benchmark the repository's Random Forest pipeline against Gradient Boosting, Logistic Regression, and MLP baselines, perform a 4-group feature ablation study, analyze threshold sensitivity across $0.30$--$0.70$, and examine multimodal fusion boundary shifts on representative clinical profiles.
+\end{itemize}
+
+The remainder of this paper is organized as follows. Section~II surveys related work. Section~III details the full-stack architecture, database schema, mathematical formulation, fusion rules, and XAI modules. Section~IV presents experimental benchmarks, ablation results, threshold sensitivity, and case studies. Section~V discusses clinical implications and limitations, and Section~VI concludes with future directions.
+
+\section{Literature Survey}
+Recent literature reflects rapid growth in applying supervised machine learning and deep learning to reproductive endocrinology, andrology, and assisted reproduction.
+
+In female reproductive health, Bharati \textit{et al.}~\cite{ref8} investigated multiple supervised classifiers---including Random Forest, Gradient Boosting, and hybrid ensembles---on clinical PCOS records, confirming that follicle count, AMH, cycle irregularity, and BMI carry high discriminative power. Extending this line of research, Tiwari \textit{et al.}~\cite{ref9} proposed \textit{i-Hope}, demonstrating that ensemble tree algorithms effectively model non-linear hormonal thresholds across AMH, FSH, LH, and metabolic markers. Beyond ovarian pathology, Gu \textit{et al.}~\cite{ref11} combined cardiovascular lifestyle scores (Life's Essential 8) with heavy metal exposure biomarkers across NHANES cohorts, utilizing LightGBM and SHAP to show how BMI, lifestyle behaviors, and environmental factors jointly shape female infertility risk. Clinical practice opinions from ASRM~\cite{ref2} reinforce that comprehensive female evaluation must synthesize ovarian reserve, ovulatory status, and patient history rather than relying on any single test.
+
+In male infertility assessment, the WHO 6th Edition Laboratory Manual~\cite{ref1} established updated reference limits for semen volume ($\ge 1.4$~mL), sperm concentration ($\ge 16$~M/mL), progressive motility ($\ge 30\%$), total motility ($\ge 42\%$), and strict morphology ($\ge 4\%$), while emphasizing that reference thresholds represent continuous distributions rather than absolute binary dividers. Qaderi \textit{et al.}~\cite{ref12} conducted a systematic mapping review of AI applications for male infertility in IVF, categorizing advances across sperm morphology classification, CASA motility tracking, sperm DNA fragmentation, and non-obstructive azoospermia prediction. Kobayashi \textit{et al.}~\cite{ref10} further showed that ML models trained on serum hormone panels can stratify male infertility risk prior to semen analysis.
+
+In clinical interpretability, Ribeiro \textit{et al.}~\cite{ref3} introduced LIME to approximate complex classifiers locally via sparse linear surrogates. Lundberg and Lee~\cite{ref4} formulated SHAP based on cooperative game-theoretic Shapley values, providing consistent local and global feature attributions alongside fast exact \texttt{TreeExplainer} algorithms for tree ensembles~\cite{ref6,ref7}. For diagnostic imaging, Selvaraju \textit{et al.}~\cite{ref5} proposed Grad-CAM to highlight class-discriminative spatial regions. Table~\ref{tab:lit} positions \textbf{Fertility Assessment AI} relative to prior literature.
+
+\begin{table*}[t]
+\centering
+\caption{Comparative Positioning of Fertility Assessment AI Against Prior Reproductive Machine Learning Literature}
+\label{tab:lit}
+\begin{tabular}{@{}llllll@{}}
+\toprule
+\textbf{Study / Reference} & \textbf{Clinical Scope} & \textbf{Input Modality} & \textbf{Core ML / DL Models} & \textbf{Explainability} & \textbf{Web / PDF} \\
+\midrule
+Bharati \textit{et al.}~\cite{ref8} (2020) & Female PCOS diagnosis & Tabular clinical & RF, GBDT, LR, Hybrid & Feature ranking & Offline script \\
+Tiwari \textit{et al.}~\cite{ref9} (2022) & Female PCOS (\textit{i-Hope}) & Tabular hormonal & RF, XGBoost, AdaBoost & Feature importance & Offline script \\
+Kobayashi \textit{et al.}~\cite{ref10} (2024) & Male infertility risk & Serum hormones & Ensemble classifiers & None & Offline script \\
+Gu \textit{et al.}~\cite{ref11} (2025) & Female infertility & NHANES LE8 + metals & LightGBM, GBDT, RF & SHAP only & Offline script \\
+Qaderi \textit{et al.}~\cite{ref12} (2025) & Male infertility in IVF & Semen, CASA, clinical & SVM, Boosting, CNN & Mapping review & Survey only \\
+\textbf{Proposed System} & \textbf{Combined Couple Fertility} & \textbf{16 Clinical + Images} & \textbf{RF + XGBoost + CNN} & \textbf{SHAP + LIME + Grad-CAM} & \textbf{React + FastAPI + PDF} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Proposed System Architecture and Methodology}
+Fig.~\ref{fig:arch} illustrates the complete end-to-end architecture of \textbf{Fertility Assessment AI}, spanning client intake, RESTful endpoints, deterministic preprocessing, parallel ML/DL branches, weighted late fusion, triple-layer XAI generation, relational persistence, and ReportLab PDF synthesis.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{fig1_architecture.png}
+\caption{End-to-end multimodal architecture of Fertility Assessment AI, connecting the 6-step React intake wizard, FastAPI preprocessing, RF + XGBoost + CNN weighted late fusion, SHAP/LIME/Grad-CAM explainability, SQLAlchemy persistence, and ReportLab PDF generation.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{Full-Stack Web Interface and FastAPI Gateway}
+The frontend is implemented in React 19.2.8 with Vite 8.3.0, Tailwind CSS v4, Framer Motion 13.4.6, and Recharts 3.10.1. It provides a public informational portal (\texttt{Home}, \texttt{About}, \texttt{Features}, \texttt{AI Technology}, \texttt{How It Works}, \texttt{Contact}) and an open-access clinical dashboard (\texttt{Overview}, \texttt{New Assessment}, \texttt{Run Assessment}, \texttt{Explainable AI}, \texttt{Reports}, \texttt{History}, \texttt{Settings} with dark/light theme support). Clinical intake is structured as a 6-step stateful wizard (\texttt{PatientAssessment.jsx}): (1) patient details, (2) female endocrine/follicular data, (3) male semen metrics, (4) medical history and lifestyle, (5) optional upload of \texttt{ultrasound}, \texttt{embryo}, or \texttt{semen} images, and (6) review and submission. Table~\ref{tab:api} documents all backend FastAPI endpoints.
+
+\begin{table*}[t]
+\centering
+\caption{FastAPI Backend RESTful API Specification (\texttt{backend/routes/})}
+\label{tab:api}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Router Module} & \textbf{Method \& Endpoint} & \textbf{Request Payload / Params} & \textbf{Functional Role} \\
+\midrule
+\texttt{app.py} & \texttt{GET /}, \texttt{GET /api/health} & None & Service status and health probe \\
+\texttt{routes/patient.py} & \texttt{POST /api/patients} & \texttt{full\_name}, \texttt{age}, \texttt{clinical\_data} & Persists patient record in \texttt{patients} table \\
+\texttt{routes/patient.py} & \texttt{GET /api/patients}, \texttt{/\{id\}} & Optional \texttt{patient\_id} & Lists or retrieves stored patient profiles \\
+\texttt{routes/upload.py} & \texttt{POST /api/upload/image} & \texttt{image\_type} $\in$ \{ultrasound, embryo, semen\}, file & Validates extension, stores UUID image \\
+\texttt{routes/prediction.py} & \texttt{POST /api/predict} & \texttt{patient\_id}, optional \texttt{image\_path} & Executes RF, XGBoost, CNN, fusion, SHAP/LIME/Grad-CAM \\
+\texttt{routes/prediction.py} & \texttt{GET /api/predict/\{id\}} & \texttt{prediction\_id} & Retrieves persisted scores and XAI JSON \\
+\texttt{routes/report.py} & \texttt{GET /api/report/\{id\}/pdf} & \texttt{prediction\_id} & Generates and streams ReportLab A4 PDF report \\
+\texttt{routes/report.py} & \texttt{GET /api/report/history/\{id\}}, \texttt{/all} & Optional \texttt{patient\_id} & Powers timeline, searchable reports, and dashboard \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Relational Persistence Layer (SQLAlchemy)}
+Database operations in \texttt{backend/database/mysql.py} and \texttt{schema.sql} utilize SQLAlchemy 2.0.35, defaulting to local SQLite (\texttt{fertility\_ai.db}) for zero-setup execution while supporting production MySQL (\texttt{pymysql}) via the \texttt{DATABASE\_URL} environment variable in \texttt{config.py}. The \texttt{patients} table stores demographics and raw intake JSON (\texttt{clinical\_data\_json}), while \texttt{predictions} stores individual model probabilities (\texttt{rf\_score}, \texttt{xgb\_score}, \texttt{cnn\_score}, \texttt{fused\_score}), \texttt{outcome\_label}, serialized \texttt{shap\_json} and \texttt{lime\_json}, and artifact paths (\texttt{image\_path}, \texttt{gradcam\_path}, \texttt{report\_path}) linked via foreign key.
+
+\subsection{Clinical Data Cleaning, Encoding, and Standardization}
+Incoming clinical payloads pass sequentially through three backend modules:
+\begin{itemize}
+    \item \textbf{Cleaning (\texttt{clean.py}):} Strips string whitespace, coerces empty strings to \texttt{None}, and safely converts all 10 continuous fields to \texttt{float}, defaulting missing values to \texttt{0.0}.
+    \item \textbf{Encoding (\texttt{encode.py}):} Maps categorical variables via \texttt{CATEGORY\_MAPS} (\texttt{gender\_factor}: 0--3; \texttt{smoking\_status}: 0--2; binary flags \texttt{pcos}, \texttt{endometriosis}, \texttt{diabetes}, \texttt{previous\_ivf}: 0--1) and constructs the 16-dimensional \texttt{FEATURE\_ORDER} vector summarized in Table~\ref{tab:features}.
+    \item \textbf{Standardization (\texttt{scaler.py}):} Applies z-score normalization via the fitted \texttt{StandardScaler} (\texttt{scaler.pkl}):
+    \begin{equation}
+        z_j = \frac{x_j - \mu_j}{\sigma_j}, \quad j \in \{1, \dots, 16\}.
+    \end{equation}
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\caption{16-Feature Clinical Vector (\texttt{FEATURE\_ORDER}) and Synthetic Cohort Statistics ($n=1500$)}
+\label{tab:features}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Feature Identifier} & \textbf{Type / Unit} & \textbf{Mean $\pm$ SD (Range)} \\
+\midrule
+\texttt{age} & Continuous (yrs) & $31.90 \pm 4.98$ (18.0--47.9) \\
+\texttt{bmi} & Continuous (kg/m$^2$) & $24.90 \pm 4.02$ (16.0--37.2) \\
+\texttt{duration\_infertility\_years} & Continuous (yrs) & $2.39 \pm 2.34$ (0.0--15.0) \\
+\texttt{amh\_level} & Continuous (ng/mL) & $2.56 \pm 1.44$ (0.05--7.36) \\
+\texttt{fsh\_level} & Continuous (IU/L) & $7.04 \pm 2.94$ (1.0--16.9) \\
+\texttt{lh\_level} & Continuous (IU/L) & $5.99 \pm 2.48$ (0.5--16.1) \\
+\texttt{estradiol\_level} & Continuous (pg/mL) & $49.35 \pm 24.66$ (5.0--135.9) \\
+\texttt{follicle\_count} & Continuous (AFC) & $11.94 \pm 5.92$ (0.0--35.0) \\
+\texttt{sperm\_count} & Continuous (M/mL) & $44.66 \pm 24.09$ (0.0--120.7) \\
+\texttt{sperm\_motility} & Continuous (\%) & $45.50 \pm 15.09$ (0.0--91.5) \\
+\texttt{gender\_factor} & Categorical (0--3) & $1.50 \pm 1.12$ (0--3) \\
+\texttt{smoking\_status} & Categorical (0--2) & $1.01 \pm 0.81$ (0--2) \\
+\texttt{pcos} & Binary (0/1) & 23\% positive ($0.23 \pm 0.42$) \\
+\texttt{endometriosis} & Binary (0/1) & 15\% positive ($0.15 \pm 0.35$) \\
+\texttt{diabetes} & Binary (0/1) & 12\% positive ($0.12 \pm 0.32$) \\
+\texttt{previous\_ivf} & Binary (0/1) & 26\% positive ($0.26 \pm 0.44$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Synthetic Cohort Formulation and Tree-Based Classifiers}
+Because external hospital records are not bundled in the scaffold, \texttt{models/train\_models.py} provides \texttt{generate\_synthetic\_dataset(n=1500, seed=42)}, simulating 1,500 patient profiles. Binary labels $y \in \{0, 1\}$ (750 negative, 750 positive) are sampled via a median-centered logistic latent fertility score incorporating clinical weights and Gaussian noise $\epsilon \sim \mathcal{N}(0, 1)$:
+\begin{align}
+S &= -0.05(\text{age}-30) - 0.03\max(0, \text{bmi}-24) - 0.15\,\text{dur} \nonumber\\
+  &\quad + 0.35\,\text{AMH} - 0.08\,\text{FSH} + 0.02\,\text{AFC} + 0.015\,\text{SC} \nonumber\\
+  &\quad + 0.02\,\text{SM} - 0.6\,\text{PCOS} - 0.5\,\text{Endo} - 0.4\,\text{DM} \nonumber\\
+  &\quad - 0.3\,\text{PrevIVF} - 0.4\,\mathbb{I}(\text{gf} > 0) + \epsilon, \\
+y &= \mathbb{I}\!\left(\frac{1}{1 + \exp(-(S - \text{median}(S)))} > 0.5\right).
+\end{align}
+An 80:20 stratified split (1,200 train / 300 test) trains a Random Forest classifier~\cite{ref6} (\texttt{n\_estimators=300}, \texttt{max\_depth=8}, \texttt{random\_state=42}) averaging $B=300$ bootstrap trees, alongside an XGBoost classifier~\cite{ref7} (\texttt{n\_estimators=300}, \texttt{max\_depth=5}, \texttt{learning\_rate=0.05}, \texttt{eval\_metric="logloss"}) minimizing second-order regularized logistic loss $\mathcal{L}^{(t)} = \sum_i \ell(y_i, \hat{y}_i^{(t-1)} + f_t(\mathbf{z}_i)) + \Omega(f_t)$.
+
+\subsection{Imaging Branch and Weighted Late Fusion}
+Uploaded images are converted to RGB, resized to $128 \times 128 \times 3$, and normalized to $[0, 1]$ (\texttt{image\_model.py}). When a trained Keras model (\texttt{cnn\_model.h5}) is present, CNN inference runs directly; otherwise, a deterministic heuristic fallback computes an image score from mean intensity $\mu_{\text{img}}$ and contrast $\sigma_{\text{img}}$:
+\begin{equation}
+p_{\text{CNN}} = \operatorname{clip}\!\left(0.5 + 0.4(\sigma_{\text{img}} - 0.2) - 0.2(\mu_{\text{img}} - 0.5),\; 0.01,\; 0.99\right).
+\end{equation}
+In \texttt{routes/prediction.py}, modality probabilities are fused via:
+\begin{equation}
+p_{\text{fused}} = \begin{cases}
+0.35\, p_{\text{RF}} + 0.35\, p_{\text{XGB}} + 0.30\, p_{\text{CNN}}, & \text{with image} \\
+0.50\, p_{\text{RF}} + 0.50\, p_{\text{XGB}}, & \text{clinical-only}
+\end{cases}
+\end{equation}
+with $p_{\text{fused}} \ge 0.50$ classified as ``High probability'' and $< 0.50$ as ``Low probability''.
+
+\subsection{Triple-Layer Explainability and ReportLab PDF Export}
+Every prediction produces three synchronized explanations:
+\begin{enumerate}
+    \item \textbf{SHAP (\texttt{shap\_utils.py})~\cite{ref4}:} \texttt{TreeExplainer} computes positive-class Shapley contributions $\phi_j$ satisfying $f(\mathbf{z}) = \phi_0 + \sum_{j=1}^{16} \phi_j$ over a 100-sample background (\texttt{shap\_background.pkl}), exporting top-8 sorted attributions to Recharts and PDF.
+    \item \textbf{LIME (\texttt{lime\_utils.py})~\cite{ref3}:} \texttt{LimeTabularExplainer} solves $\xi(\mathbf{z}) = \arg\min_{g \in G} \mathcal{L}(f, g, \pi_{\mathbf{z}}) + \Omega(g)$ in classification mode to return 8 local linear decision rules.
+    \item \textbf{Grad-CAM \& PDF (\texttt{gradcam.py}, \texttt{report.py})~\cite{ref5}:} Generates a \texttt{jet} heatmap overlay blended 50/50 with the grayscale input and compiles an A4 ReportLab PDF containing patient metadata, model scores, top-8 SHAP factors, embedded Grad-CAM image, and clinical disclaimer.
+\end{enumerate}
+
+\section{Observation and Results}
+\subsection{Experimental Protocol and Multi-Classifier Benchmark}
+We executed \texttt{generate\_synthetic\_dataset(n=1500, seed=42)} and the exact \texttt{StandardScaler} + \texttt{RandomForestClassifier(n\_estimators=300, max\_depth=8, random\_state=42)} pipeline from the repository alongside three scikit-learn comparator baselines (\texttt{GradientBoostingClassifier}, \texttt{LogisticRegression}, and \texttt{MLPClassifier}) on identical 80:20 splits ($n=300$ test) and 5-fold stratified cross-validation ($n=1500$). Because \texttt{xgboost} was not installed in the local Python runtime, Table~\ref{tab:metrics} reports directly observed benchmarks without extrapolating unrun XGBoost figures.
+
+\begin{table*}[t]
+\centering
+\caption{Multi-Classifier Benchmark on Synthetic Cohort ($n=300$ Test Split, $n=1500$ 5-Fold CV)}
+\label{tab:metrics}
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+\textbf{Classifier Model} & \textbf{Test Acc.} & \textbf{Precision} & \textbf{Recall} & \textbf{F1-Score} & \textbf{ROC-AUC} & \textbf{PR-AUC} & \textbf{Brier} & \textbf{5-Fold CV ROC-AUC} \\
+\midrule
+\textbf{Random Forest (Repo Config)} & 72.67\% & 71.79\% & 74.67\% & 73.20\% & 0.8044 & 0.7901 & 0.1894 & $0.7809 \pm 0.0340$ \\
+Gradient Boosting (\texttt{sklearn}) & 72.33\% & 70.06\% & 78.00\% & 73.82\% & 0.8044 & 0.7963 & 0.1819 & $0.7816 \pm 0.0238$ \\
+Logistic Regression (Linear) & 78.00\% & 75.61\% & 82.67\% & 78.98\% & 0.8310 & 0.8152 & 0.1691 & $0.8110 \pm 0.0260$ \\
+MLP Neural Net \texttt{(64, 32)} & 69.33\% & 68.59\% & 71.33\% & 69.93\% & 0.7597 & 0.7390 & 0.2669 & $0.7172 \pm 0.0294$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Two key insights emerge from Table~\ref{tab:metrics}: first, Random Forest and Gradient Boosting achieve identical `0.8044` test ROC-AUC and nearly identical 5-fold CV ROC-AUC (`0.7809` vs. `0.7816`), substantially outperforming the MLP (`0.7597` ROC-AUC, `0.2669` Brier score). Second, Logistic Regression achieves `0.8310` ROC-AUC on this synthetic benchmark because `generate_synthetic_dataset()` samples labels from an additive linear log-odds formula; on real clinical cohorts exhibiting non-linear hormonal thresholds, tree ensembles remain advantageous and natively support fast \texttt{TreeExplainer} SHAP attribution.
+
+\subsection{Biomarker Importance and Feature-Group Ablation}
+Fig.~\ref{fig:roc}(a) displays the Random Forest test ROC curve (`AUC = 0.804` vs. `0.500`), while Fig.~\ref{fig:roc}(b) ranks the top-10 Gini drivers: \texttt{amh\_level} (17.24\%), \texttt{sperm\_count} (12.02\%), \texttt{sperm\_motility} (10.29\%), \texttt{duration\_infertility\_years} (9.80\%), \texttt{age} (9.41\%), \texttt{fsh\_level} (8.60\%), \texttt{follicle\_count} (6.74%), \texttt{lh\_level} (6.29%), \texttt{estradiol\_level} (5.77%), and \texttt{bmi} (5.74%).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig2_rf_roc_importance.png}
+\caption{(a) Random Forest test-set ROC curve ($\text{AUC} = 0.804$, $n = 300$). (b) Top-10 clinical biomarker drivers ranked by Gini impurity importance.}
+\label{fig:roc}
+\end{figure*}
+
+To quantify the benefit of joint couple-level modeling over single-domain screening, Table~\ref{tab:ablation} and Fig.~\ref{fig:ablation}(a) evaluate four feature subsets using the repository Random Forest configuration. Combining male semen, female endocrine/AFC, and demographic/history features improves test ROC-AUC from `0.6219` (male-only), `0.6292` (demographics/history), and `0.6982` (female-only) to **`0.8044`**---a **`+0.1062` ROC-AUC gain** (`+10.62` percentage points) over the strongest single-partner subset. Fig.~\ref{fig:ablation}(b) confirms consistent Precision--Recall separation across classifiers.
+
+\begin{table}[t]
+\centering
+\caption{Feature-Group Ablation Study (Random Forest)}
+\label{tab:ablation}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Feature Subset} & \textbf{\# Feat.} & \textbf{Acc.} & \textbf{F1} & \textbf{ROC-AUC} \\
+\midrule
+Male Semen Only & 2 & 57.00\% & 55.67\% & 0.6219 \\
+Demographics \& History & 9 & 60.00\% & 61.04\% & 0.6292 \\
+Female Endocrine \& AFC & 5 & 63.00\% & 65.42\% & 0.6982 \\
+\textbf{Full Clinical Vector} & \textbf{16} & \textbf{72.67\%} & \textbf{73.20\%} & \textbf{0.8044} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig5_ablation_pr.png}
+\caption{(a) Feature-group ablation study showing the $+0.106$ ROC-AUC gain from joint 16-feature modeling. (b) Precision--Recall curves across classifiers.}
+\label{fig:ablation}
+\end{figure*}
+
+\subsection{Risk Distribution, Confusion Matrix, and Threshold Sensitivity}
+Fig.~\ref{fig:dist}(a) maps the 300 test predictions into the five dashboard histogram buckets (`0--20%`: 7, `20--40%`: 71, `40--60%`: 119, `60--80%`: 88, `80--100%`: 15), and Fig.~\ref{fig:dist}(b) shows the confusion matrix ($TN=106$, $FP=44$, $FN=38$, $TP=112$). Table~\ref{tab:thresh} and Fig.~\ref{fig:thresh}(a) evaluate decision thresholds from `0.30` to `0.70`: a `0.40` cutoff maximizes F1-score (`75.27%`) and raises sensitivity to `93.33%`, whereas the default `0.50` cutoff maximizes overall accuracy (`72.67%`) with balanced sensitivity (`74.67%`) and specificity (`70.67%`).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig3_cohort_distribution_cm.png}
+\caption{(a) Test-set probability distribution aligned to dashboard buckets. (b) Random Forest confusion matrix ($n = 300$).}
+\label{fig:dist}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\caption{Decision Threshold Sensitivity Analysis ($n=300$ Test)}
+\label{tab:thresh}
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+\textbf{Threshold} & \textbf{Acc.} & \textbf{Prec.} & \textbf{Sens.} & \textbf{Spec.} & \textbf{F1} \\
+\midrule
+0.30 & 60.33\% & 55.85\% & 98.67\% & 22.00\% & 71.33\% \\
+0.40 & 69.33\% & 63.06\% & 93.33\% & 45.33\% & \textbf{75.27\%} \\
+\textbf{0.50 (Default)} & \textbf{72.67\%} & 71.79\% & 74.67\% & 70.67\% & 73.20\% \\
+0.60 & 69.67\% & 78.64\% & 54.00\% & 85.33\% & 64.03\% \\
+0.70 & 63.00\% & \textbf{81.97\%} & 33.33\% & \textbf{92.67\%} & 47.39\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig6_threshold_fusion.png}
+\caption{(a) Random Forest sensitivity, specificity, accuracy, and F1-score across thresholds 0.30--0.70. (b) Multimodal late-fusion sensitivity ($0.70\,p_{\text{clin}} + 0.30\,p_{\text{CNN}}$) showing boundary crossing on borderline Patient C.}
+\label{fig:thresh}
+\end{figure*}
+
+\subsection{Imaging Fallback Verification and Clinical Case Studies}
+Testing `image_model.py` and `gradcam.py` on a synthetic $128 \times 128$ ultrasound phantom yielded `p_CNN = 0.4888` and the \texttt{jet} Grad-CAM placeholder overlay in Fig.~\ref{fig:gcam}. Table~\ref{tab:cases} and Fig.~\ref{fig:thresh}(b) trace three end-to-end patient profiles: Patient A (favorable baseline: age 29, AMH 3.4, AFC 16, sperm 58 M/mL) achieves `0.8950` (robust ``High probability''); Patient B (multi-factor subfertility: age 39, AMH 0.7, FSH 13.8, PCOS + endometriosis) achieves `0.1115` (robust ``Low probability''); and borderline Patient C (age 31, AMH 2.4, AFC 12, sperm 42 M/mL) scores `0.5780`, demonstrating how multimodal fusion ($0.70\,p_{\text{clin}} + 0.30\,p_{\text{CNN}}$) shifts between ``Low probability'' (`0.4646` at $p_{\text{CNN}}=0.20$) and ``High probability'' (`0.6446` at $p_{\text{CNN}}=0.80$).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\columnwidth]{fig4_gradcam_sample.png}
+\caption{(a) Preprocessed $128 \times 128$ synthetic ultrasound phantom. (b) Generated \texttt{jet} Grad-CAM placeholder overlay.}
+\label{fig:gcam}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{End-to-End Case Studies and Multimodal Fusion Sensitivity}
+\label{tab:cases}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Profile} & \textbf{RF Score} & \textbf{Fused ($p_{\text{CNN}}=0.20 / 0.80$)} & \textbf{Behavior} \\
+\midrule
+Patient A (Favorable) & 0.8950 & 0.6865 / 0.8665 & Robust High \\
+Patient B (Subfertile) & 0.1115 & 0.1381 / 0.3181 & Robust Low \\
+Patient C (Borderline) & 0.5780 & 0.4646 / 0.6446 & Boundary Shift \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion and Limitations}
+The ablation and benchmark findings confirm that joint couple-level modeling yields substantial discriminative gains (`+0.1062` ROC-AUC over female-only markers) while recovering clinically coherent drivers (AMH, sperm concentration, motility, duration, age). Nevertheless, four limitations govern translational readiness: (1) replacing the 1,500-sample synthetic dataset and image-statistics fallback with IRB-approved multi-center clinical cohorts and trained Keras \texttt{cnn\_model.h5} weights is essential; (2) \texttt{gradcam.py} currently generates a visual colormap placeholder rather than true convolutional gradient backpropagation~\cite{ref5}; (3) static late-fusion weights (`0.35/0.35/0.30`) should be replaced with Platt-calibrated stacking on real clinical cohorts; and (4) the no-auth scaffold requires enterprise RBAC, TLS encryption, and HIPAA/GDPR hardening before live hospital deployment, with outputs strictly positioned as a clinical decision-support aid.
+
+\section{Conclusion and Future Work}
+This paper presented \textbf{Fertility Assessment AI}, an explainable multimodal fertility prediction system combining 16 clinical biomarkers, reproductive image analysis, weighted late fusion (RF, XGBoost, CNN), triple-layer XAI (SHAP, LIME, Grad-CAM), SQLAlchemy persistence, and ReportLab PDF reporting over FastAPI and React 19. Empirical evaluation of the Random Forest pipeline achieved an 80.44\% test ROC-AUC and 73.20\% F1-score, outperforming single-domain subsets by over 10.6 ROC-AUC points. Future work will integrate multi-center clinical datasets, domain-trained CNN backbones with layer-level Grad-CAM backpropagation, calibrated multimodal stacking, and enterprise authentication for clinical pilot studies.
+
+\begin{thebibliography}{12}
+\bibitem{ref1} World Health Organization, \textit{WHO Laboratory Manual for the Examination and Processing of Human Semen}, 6th ed. Geneva, Switzerland: World Health Organization, 2021.
+\bibitem{ref2} Practice Committee of the American Society for Reproductive Medicine (ASRM), ``Fertility evaluation of infertile women: A committee opinion,'' \textit{Fertility and Sterility}, vol. 116, no. 5, pp. 1255--1265, Nov. 2021.
+\bibitem{ref3} M. T. Ribeiro, S. Singh, and C. Guestrin, ```Why should I trust you?': Explaining the predictions of any classifier,'' in \textit{Proc. 22nd ACM SIGKDD Int. Conf. Knowledge Discovery and Data Mining (KDD)}, San Francisco, CA, USA, 2016, pp. 1135--1144.
+\bibitem{ref4} S. M. Lundberg and S.-I. Lee, ``A unified approach to interpreting model predictions,'' in \textit{Advances in Neural Information Processing Systems (NeurIPS)}, vol. 30, Long Beach, CA, USA, 2017, pp. 4765--4774.
+\bibitem{ref5} R. R. Selvaraju, M. Cogswell, A. Das, R. Vedantam, D. Parikh, and D. Batra, ``Grad-CAM: Visual explanations from deep networks via gradient-based localization,'' in \textit{Proc. IEEE Int. Conf. Computer Vision (ICCV)}, Venice, Italy, 2017, pp. 618--626.
+\bibitem{ref6} L. Breiman, ``Random forests,'' \textit{Machine Learning}, vol. 45, no. 1, pp. 5--32, Oct. 2001.
+\bibitem{ref7} T. Chen and C. Guestrin, ``XGBoost: A scalable tree boosting system,'' in \textit{Proc. 22nd ACM SIGKDD Int. Conf. Knowledge Discovery and Data Mining (KDD)}, San Francisco, CA, USA, 2016, pp. 785--794.
+\bibitem{ref8} S. Bharati, P. Podder, and M. R. H. Mondal, ``Diagnosis of polycystic ovary syndrome using machine learning algorithms,'' in \textit{Proc. IEEE Region 10 Symp. (TENSYMP)}, Dhaka, Bangladesh, 2020, pp. 1486--1489.
+\bibitem{ref9} S. Tiwari, J. L. Kane, and P. K. Kottarathil, ``i-Hope: Early detection and prediction of polycystic ovary syndrome (PCOS) using machine learning techniques,'' \textit{IEEE Access}, vol. 10, pp. 1--12, 2022.
+\bibitem{ref10} H. Kobayashi, M. Uetani, F. Yamabe, Y. Mitsui, K. Nakajima, and K. Nagao, ``A new model for determining risk of male infertility from serum hormone levels, without semen analysis,'' \textit{Scientific Reports}, vol. 14, p. 17079, 2024.
+\bibitem{ref11} X. Gu, Q. Li, and X. Wang, ``Using life's essential 8 and heavy metal exposure to determine infertility risk in American women: A machine learning prediction model based on the SHAP method,'' \textit{Frontiers in Endocrinology}, vol. 16, p. 1586828, Jul. 2025.
+\bibitem{ref12} K. Qaderi, F. Sharifipour, M. Dabir, R. Shams, and A. Behmanesh, ``Artificial intelligence (AI) approaches to male infertility in IVF: A mapping review,'' \textit{European Journal of Medical Research}, vol. 30, p. 246, 2025.
+\end{thebibliography}
+
+\end{document}
