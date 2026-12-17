@@ -1,25 +1,32 @@
 import os
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+_WRITABLE_ROOT = "/tmp" if IS_VERCEL else BASE_DIR
 
-# Database: SQLite by default for local dev; MySQL via DATABASE_URL in production
+# Database: SQLite by default for local dev (/tmp on Vercel serverless); MySQL/Postgres via DATABASE_URL in production
 # Example MySQL URL: mysql+pymysql://user:password@localhost:3306/fertility_assessment_ai
-DATABASE_URL = os.environ.get(
-    "DATABASE_URL",
-    f"sqlite:///{os.path.join(BASE_DIR, 'database', 'fertility_assessment_ai.db')}"
-)
-
 SQLITE_DB_PATH = os.environ.get(
     "SQLITE_DB_PATH",
-    os.path.join(BASE_DIR, "database", "fertility_assessment_ai.db")
+    os.path.join(_WRITABLE_ROOT, "fertility_assessment_ai.db" if IS_VERCEL else os.path.join("database", "fertility_assessment_ai.db"))
 )
 
-UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
-REPORT_DIR = os.path.join(BASE_DIR, "reports")
-MODEL_DIR = os.path.join(BASE_DIR, "models", "artifacts")
+DATABASE_URL = os.environ.get(
+    "DATABASE_URL",
+    f"sqlite:///{SQLITE_DB_PATH}"
+)
 
-for _d in (os.path.dirname(SQLITE_DB_PATH), UPLOAD_DIR, REPORT_DIR, MODEL_DIR):
-    os.makedirs(_d, exist_ok=True)
+UPLOAD_DIR = os.path.join(_WRITABLE_ROOT, "uploads")
+REPORT_DIR = os.path.join(_WRITABLE_ROOT, "reports")
+MODEL_DIR = os.path.join(BASE_DIR, "models", "artifacts")
+RUNTIME_MODEL_DIR = os.path.join(_WRITABLE_ROOT, "models_artifacts") if IS_VERCEL else MODEL_DIR
+
+for _d in (os.path.dirname(SQLITE_DB_PATH), UPLOAD_DIR, REPORT_DIR, MODEL_DIR, RUNTIME_MODEL_DIR):
+    if _d:
+        try:
+            os.makedirs(_d, exist_ok=True)
+        except OSError:
+            pass
 
 # Security & Privacy
 SECRET_KEY = os.environ.get("JWT_SECRET_KEY", "dev-change-this-in-production-fertility-ai-2026")

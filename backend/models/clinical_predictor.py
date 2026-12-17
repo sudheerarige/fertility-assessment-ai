@@ -49,9 +49,9 @@ def _load_scope_artifacts(scope: str):
         sec_path = os.path.join(config.MODEL_DIR, f"sec_{scope}.pkl")
         med_path = os.path.join(config.MODEL_DIR, f"medians_{scope}.json")
         if not (os.path.exists(rf_path) and os.path.exists(sec_path)):
-            raise FileNotFoundError(
-                f"Trained artifacts missing for '{scope}'. Run `python models/train_models.py` first."
-            )
+            from models.runtime_bootstrap import ensure_scope_models
+            _cache[scope] = ensure_scope_models(scope)
+            return _cache[scope]
         with open(med_path, "r", encoding="utf-8") as f:
             medians = json.load(f)
         manifest = get_model_manifest()

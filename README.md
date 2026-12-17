@@ -1,5 +1,8 @@
 # Fertility Assessment AI — Intelligent Fertility & Infertility Prediction System
 
+**Live Website:** [https://fertility-assessment-ai.vercel.app](https://fertility-assessment-ai.vercel.app)  
+**Source Repository:** [https://github.com/sudheerarige/fertility-assessment-ai](https://github.com/sudheerarige/fertility-assessment-ai)
+
 An end-to-end, explainable multimodal clinical decision-support web platform for **Female**, **Male**, and **Integrated Couple-Level** fertility risk assessment. Built with **React 19 + Tailwind CSS + Recharts** on the frontend, **FastAPI / Flask + SQLAlchemy** on the backend, and **Random Forest + XGBoost/Gradient Boosting + Keras CNN + SHAP / LIME / Grad-CAM + ReportLab A4 PDF** reporting.
 
 > **Important Medical & Research Disclaimer:**  
@@ -13,6 +16,7 @@ An end-to-end, explainable multimodal clinical decision-support web platform for
 fertility-assessment-ai/
 ├── README.md                                  # Project documentation & setup guide
 ├── .gitignore                                 # Git ignore rules (venv, node_modules, .env, *.db)
+├── vercel.json                                # Unified Vercel Services config (React frontend + FastAPI backend)
 ├── render.yaml                                # One-click Render Blueprint deployment config
 ├── start_website.bat                          # One-click Windows single-link launcher (localhost:8000)
 ├── presentation/                              # Project presentation slides (.pptx & .pdf)
@@ -21,8 +25,9 @@ fertility-assessment-ai/
 ├── backend/
 │   ├── app.py                                 # Primary FastAPI REST server + SPA static host
 │   ├── flask_app.py                           # Lightweight Flask WSGI runner sharing exact services
-│   ├── config.py                              # Environment settings (DB URL, JWT secret, upload limits)
-│   ├── requirements.txt                       # Python dependencies
+│   ├── config.py                              # Environment settings (DB URL, Vercel /tmp paths, upload limits)
+│   ├── requirements.txt                       # Lean production runtime deps (Vercel-compatible < 500 MB)
+│   ├── requirements-full.txt                  # Optional full local ML/XAI extras (XGBoost, TensorFlow, SHAP, LIME, pytest)
 │   ├── auth/security.py                       # PBKDF2-SHA256 hashing, HMAC-SHA256 JWT, RBAC & PII masking
 │   ├── database/
 │   │   ├── db.py                              # SQLAlchemy ORM (SQLite/MySQL) + sqlite3 fallback
@@ -33,6 +38,7 @@ fertility-assessment-ai/
 │   │   └── scaler.py                          # StandardScaler inference loader
 │   ├── models/
 │   │   ├── train_models.py                    # Synthetic cohort trainer & model_manifest.json generator
+│   │   ├── runtime_bootstrap.py               # Deterministic seed=42 scikit-learn bootstrap for /tmp serverless cold starts
 │   │   ├── clinical_predictor.py              # Scope inference + 95% Random Forest estimator CI
 │   │   ├── image_model.py                     # Keras CNN loader (safely disabled if cnn_model.h5 absent)
 │   │   └── artifacts/                         # Pre-trained .pkl models, medians, backgrounds & manifest
@@ -101,11 +107,11 @@ Double-click **`start_website.bat`** at the repository root. On the first run it
 cd backend
 python -m venv venv
 venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-full.txt
 python models\train_models.py
 uvicorn app:app --reload --host 0.0.0.0 --port 8000
 ```
-*(Or run `python flask_app.py` directly using the lightweight Flask runner.)*
+*(Use `requirements.txt` for the lightweight production runtime, or `requirements-full.txt` for optional `xgboost`, `tensorflow`, `shap`, `lime`, `matplotlib`, and `pytest`. You can also run `python flask_app.py` for the lightweight Flask runner.)*
 
 **2. Frontend (Terminal #2):**
 ```bat
@@ -129,14 +135,19 @@ python -m pytest tests\test_end_to_end.py -v
 
 ## Cloud Deployment
 
-### Option A: Single-Service Deploy on Render (`render.yaml`)
+**Live Deployment:** [https://fertility-assessment-ai.vercel.app](https://fertility-assessment-ai.vercel.app)
+
+### Option A: Unified Full-Stack Deploy on Vercel (`vercel.json` — Active)
+This repository uses **Vercel Services** (currently in Beta) configured at the root [vercel.json](vercel.json):
+1. `frontend/` builds with Vite and serves the React 19 UI (`/(.*)`).
+2. `backend/` deploys `app.py` on Python 3.12 with `requirements.txt` and serves all REST routes (`/api/(.*)`).
+3. On cold starts without pre-bundled `.pkl` files, `backend/models/runtime_bootstrap.py` fits deterministic `seed=42` scikit-learn models into `/tmp/models_artifacts`.
+4. **Database persistence note:** Without `DATABASE_URL` configured in Vercel Environment Variables, SQLite stores data in ephemeral `/tmp/fertility_assessment_ai.db`. Attach an external MySQL or Postgres `DATABASE_URL` (and set `JWT_SECRET`) in Vercel Project Settings for persistent production accounts and assessment history.
+
+### Option B: Single-Service Deploy on Render (`render.yaml`)
 1. Push this repository to GitHub (do **not** commit a `frontend/.env` pointing to `localhost`).
 2. In [render.yaml](render.yaml), Render automatically installs Python & Node dependencies, trains the prototype models, builds the React bundle, and launches `uvicorn app:app` as a single web service.
 3. For persistent cloud storage across restarts, configure `DATABASE_URL` in Render's Environment settings (e.g., `mysql+pymysql://user:password@host:3306/fertility_assessment_ai`).
-
-### Option B: Frontend on Vercel + Backend on Render
-1. Deploy the backend on Render (or Railway) using `backend/` (`uvicorn app:app --host 0.0.0.0 --port $PORT`).
-2. In Vercel (`vercel.com/new`), import **`sudheerarige/fertility-assessment-ai`**, set **Root Directory** to `frontend`, Framework Preset to **Vite**, and add Environment Variable `VITE_API_BASE_URL` pointing to your deployed backend URL. (`frontend/vercel.json` handles React Router SPA rewrites automatically.)
 
 ---
 

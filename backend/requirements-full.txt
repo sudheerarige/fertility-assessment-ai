@@ -1,0 +1,10 @@
+# Full local / research training requirements (includes CNN / XGBoost / SHAP / LIME / Matplotlib / Flask / Pytest)
+-r requirements.txt
+flask>=3.1.0
+xgboost>=2.1.1
+tensorflow>=2.16.1
+shap>=0.46.0
+lime>=0.2.0.1
+pandas>=2.2.3
+matplotlib>=3.9.2
+pytest>=8.0.0

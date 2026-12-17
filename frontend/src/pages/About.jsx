@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
+import { ExternalLink, Globe, Code2 } from "lucide-react";
 import PublicLayout from "../layouts/PublicLayout.jsx";
 import { getSystemStatus } from "../services/api.js";
 import MedicalDisclaimer from "../components/MedicalDisclaimer.jsx";
+
+const LIVE_URL = "https://fertility-assessment-ai.vercel.app";
+const REPO_URL = "https://github.com/sudheerarige/fertility-assessment-ai";
 
 export default function About() {
   const [status, setStatus] = useState(null);
@@ -26,6 +30,44 @@ export default function About() {
             evaluation, male semen analysis (WHO 6th Edition context), and couple-level interaction
             modeling inside an interpretable decision-support platform.
           </p>
+
+          <div className="mt-5 grid sm:grid-cols-2 gap-4">
+            <a
+              href={LIVE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-between gap-3 rounded-xl border border-blue-200 dark:border-sky-800/60 bg-blue-50/70 dark:bg-sky-950/30 px-4 py-3 text-sm transition hover:border-blue-400 dark:hover:border-sky-500"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <Globe className="w-5 h-5 text-blue-600 dark:text-sky-400 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-sky-300">
+                    Live Web Application
+                  </p>
+                  <p className="text-ink font-medium truncate">{LIVE_URL}</p>
+                </div>
+              </div>
+              <ExternalLink className="w-4 h-4 text-soft shrink-0" />
+            </a>
+
+            <a
+              href={REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-sm transition hover:border-blue-300 dark:hover:border-sky-600"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <Code2 className="w-5 h-5 text-soft shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-soft">
+                    GitHub Repository
+                  </p>
+                  <p className="text-ink font-medium truncate">{REPO_URL}</p>
+                </div>
+              </div>
+              <ExternalLink className="w-4 h-4 text-soft shrink-0" />
+            </a>
+          </div>
         </div>
 
         <MedicalDisclaimer />

@@ -51,9 +51,12 @@ def _extract_lime_items(assessment: dict, limit: int = 8) -> list:
 
 
 def _build_shap_chart_png(shap_items: list, out_path: str):
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        return None
 
     if not shap_items:
         return None

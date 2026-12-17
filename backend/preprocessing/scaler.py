@@ -14,9 +14,11 @@ def get_scaler(scope: str = "couple"):
     if scope not in _scaler_cache:
         path = os.path.join(config.MODEL_DIR, f"scaler_{scope}.pkl")
         if not os.path.exists(path):
-            raise FileNotFoundError(
-                f"Scaler not found at {path}. Run `python models/train_models.py` first."
-            )
+            path = os.path.join(config.RUNTIME_MODEL_DIR, f"scaler_{scope}.pkl")
+        if not os.path.exists(path):
+            from models.runtime_bootstrap import ensure_scope_models
+            ensure_scope_models(scope)
+            path = os.path.join(config.RUNTIME_MODEL_DIR, f"scaler_{scope}.pkl")
         _scaler_cache[scope] = joblib.load(path)
     return _scaler_cache[scope]
 

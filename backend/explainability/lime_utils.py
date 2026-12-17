@@ -25,6 +25,12 @@ _explainer_cache = {}
 
 def _get_background(scope: str) -> np.ndarray:
     path = os.path.join(config.MODEL_DIR, f"bg_{scope}.pkl")
+    if not os.path.exists(path):
+        path = os.path.join(config.RUNTIME_MODEL_DIR, f"bg_{scope}.pkl")
+    if not os.path.exists(path):
+        from models.runtime_bootstrap import ensure_scope_models
+        ensure_scope_models(scope)
+        path = os.path.join(config.RUNTIME_MODEL_DIR, f"bg_{scope}.pkl")
     return np.array(joblib.load(path), dtype=float)
 
 
