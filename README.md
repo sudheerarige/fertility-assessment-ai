@@ -127,11 +127,16 @@ python -m pytest tests\test_end_to_end.py -v
 
 ---
 
-## Cloud Deployment (Render.com Blueprint)
+## Cloud Deployment
 
+### Option A: Single-Service Deploy on Render (`render.yaml`)
 1. Push this repository to GitHub (do **not** commit a `frontend/.env` pointing to `localhost`).
 2. In [render.yaml](render.yaml), Render automatically installs Python & Node dependencies, trains the prototype models, builds the React bundle, and launches `uvicorn app:app` as a single web service.
 3. For persistent cloud storage across restarts, configure `DATABASE_URL` in Render's Environment settings (e.g., `mysql+pymysql://user:password@host:3306/fertility_assessment_ai`).
+
+### Option B: Frontend on Vercel + Backend on Render
+1. Deploy the backend on Render (or Railway) using `backend/` (`uvicorn app:app --host 0.0.0.0 --port $PORT`).
+2. In Vercel (`vercel.com/new`), import **`sudheerarige/fertility-assessment-ai`**, set **Root Directory** to `frontend`, Framework Preset to **Vite**, and add Environment Variable `VITE_API_BASE_URL` pointing to your deployed backend URL. (`frontend/vercel.json` handles React Router SPA rewrites automatically.)
 
 ---
 
